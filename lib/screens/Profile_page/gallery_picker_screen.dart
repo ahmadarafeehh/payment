@@ -51,6 +51,15 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
 
   final ScrollController _scrollController = ScrollController();
 
+  // True when the picker is being used from the profile editing flow.
+  bool get _isProfileFlow =>
+      widget.onImageResult != null || widget.onVideoResult != null;
+
+  // Set to true when an editor delivered a profile result. Used to pop this
+  // screen after the editor closes, so the camera (which awaits this screen)
+  // can pop too and the user lands back on Edit Profile.
+  bool _profileResultDelivered = false;
+
   @override
   void initState() {
     super.initState();
@@ -221,7 +230,8 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     if (_previewAsset!.type == AssetType.video) {
       final file = await _previewAsset!.originFile;
       if (file != null && mounted) {
-        Navigator.push(
+        // Awaited so we know when the editor has closed.
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => VideoEditScreen(
@@ -229,8 +239,13 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
               onPostUploaded: widget.onPostUploaded,
               // Forward the profile-flow callback so VideoEditScreen applies
               // the 5-second trim cap and returns the result instead of
-              // pushing AddPostScreen.
-              onResult: widget.onVideoResult,
+              // pushing AddPostScreen. Stays null in the post flow.
+              onResult: widget.onVideoResult == null
+                  ? null
+                  : (VideoEditResult r) {
+                      _profileResultDelivered = true;
+                      widget.onVideoResult!(r);
+                    },
             ),
           ),
         );
@@ -238,19 +253,32 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     } else {
       final bytes = await _previewAsset!.originBytes;
       if (bytes != null && mounted) {
-        Navigator.push(
+        // Awaited so we know when the editor has closed.
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => MediaEditScreen(
               imageBytes: bytes,
               onPostUploaded: widget.onPostUploaded,
               // Forward the profile-flow callback so MediaEditScreen returns
-              // bytes instead of pushing AddPostScreen.
-              onResult: widget.onImageResult,
+              // bytes instead of pushing AddPostScreen. Stays null in the
+              // post flow.
+              onResult: widget.onImageResult == null
+                  ? null
+                  : (Uint8List b) {
+                      _profileResultDelivered = true;
+                      widget.onImageResult!(b);
+                    },
             ),
           ),
         );
       }
+    }
+
+    // PROFILE FLOW FIX: the editor delivered its result and closed. Close the
+    // gallery too; the camera screen underneath then pops itself as well.
+    if (_isProfileFlow && _profileResultDelivered && mounted) {
+      Navigator.pop(context);
     }
   }
 
