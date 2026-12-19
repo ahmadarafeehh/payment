@@ -71,9 +71,34 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   bool get _isProfileFlow =>
       widget.onImageResult != null || widget.onVideoResult != null;
 
-  // ===========================================================================
-  // LOGGING
-  // ===========================================================================
+  // ---------------------------------------------------------------------------
+  // PROFILE-FLOW RESULT TRACKING
+  //
+  // The editors (MediaEditScreen / VideoEditScreen) call onResult and then pop
+  // only themselves. That left this camera screen sitting on top of Edit
+  // Profile, so tapping Done sent the user back to the camera. These flags let
+  // the camera know a result was delivered so it can pop itself too.
+  //
+  // The wrapped callbacks stay null when the original callback is null, so the
+  // editors still see "post mode" (onResult == null) and push AddPostScreen
+  // exactly as before.
+  // ---------------------------------------------------------------------------
+  bool _profileResultDelivered = false;
+
+  ValueChanged<Uint8List>? get _imageResultCb => widget.onImageResult == null
+      ? null
+      : (Uint8List bytes) {
+          _profileResultDelivered = true;
+          widget.onImageResult!(bytes);
+        };
+
+  ValueChanged<VideoEditResult>? get _videoResultCb =>
+      widget.onVideoResult == null
+          ? null
+          : (VideoEditResult r) {
+              _profileResultDelivered = true;
+              widget.onVideoResult!(r);
+            };
 
   // ===========================================================================
   // LIFECYCLE
@@ -136,9 +161,8 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
 
     try {
       _cameras = await availableCameras();
-      
+
       if (_cameras.isEmpty) {
-        
         return;
       }
 
@@ -158,23 +182,21 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
       );
 
       await controller.initialize();
-      
+
       await controller.setFlashMode(_flashMode);
-      
+
       if (mounted) {
         setState(() {
           _controller = controller;
           _isInitialized = true;
         });
-        
       } else {
-        
         // Screen was disposed while initializing — don't leak the session.
         await controller.dispose();
       }
     } catch (e, st) {
       final stStr = st.toString();
-      
+
       await _logError('_initCamera', e,
           stackTrace: stStr,
           additionalData: {
@@ -200,9 +222,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   }
 
   Future<void> _switchCamera() async {
-    
     if (_cameras.length < 2) {
-      
       return;
     }
     try {
@@ -210,7 +230,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
       await _controller?.dispose();
       _controller = null;
       _isFrontCamera = !_isFrontCamera;
-      
+
       await _initCamera();
     } catch (e, st) {
       // FIX: previously this method had no error handling at all — if
@@ -219,7 +239,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
       // preview with zero record of it happening. Logged to both tables
       // since a broken preview can block posting entirely.
       final stStr = st.toString();
-      
+
       await _logError('_switchCamera', e,
           stackTrace: stStr,
           additionalData: {'switchingToFront': _isFrontCamera});
@@ -231,7 +251,6 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
 
   Future<void> _toggleFlash() async {
     if (_controller == null || !_isInitialized) return;
-    final FlashMode prev = _flashMode;
     FlashMode next;
     switch (_flashMode) {
       case FlashMode.off:
@@ -246,9 +265,8 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
     try {
       await _controller!.setFlashMode(next);
       setState(() => _flashMode = next);
-      
     } catch (e) {
-      
+      // Non-fatal: flash mode simply stays as it was.
     }
   }
 
@@ -279,11 +297,10 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
     if (_controller == null || !_isInitialized) return;
     try {
       await _controller!.pausePreview();
-      
     } catch (e) {
-      
-      // FIX: previously only logged for observability, not error-tracked. Doesn't block posting, but now
-      // also recorded in posts_errors for visibility.
+      // FIX: previously only logged for observability, not error-tracked.
+      // Doesn't block posting, but now also recorded in posts_errors for
+      // visibility.
       await _logError('_pausePreview', e);
     }
   }
@@ -305,22 +322,20 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   // ===========================================================================
 
   Future<void> _loadGalleryThumbnail() async {
-    
     try {
       final permission = await PhotoManager.requestPermissionExtend();
-      
+
       if (!permission.isAuth) return;
 
       final albums = await PhotoManager.getAssetPathList(
         type: RequestType.common,
         onlyAll: true,
       );
-      
+
       if (albums.isEmpty) return;
 
-      final assets =
-          await albums.first.getAssetListRange(start: 0, end: 1);
-      
+      final assets = await albums.first.getAssetListRange(start: 0, end: 1);
+
       if (assets.isEmpty) return;
 
       final asset = assets.first;
@@ -332,14 +347,14 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
           _galleryThumbnail = thumb;
           _lastGalleryAssetIsVideo = asset.type == AssetType.video;
         });
-        
       }
     } catch (e, st) {
       final stStr = st.toString();
-      
-      // FIX: previously only logged for observability, not error-tracked. Doesn't block posting (only the
-      // thumbnail preview is affected), but now also recorded in
-      // posts_errors for a single-table view of all posting-flow issues.
+
+      // FIX: previously only logged for observability, not error-tracked.
+      // Doesn't block posting (only the thumbnail preview is affected), but
+      // now also recorded in posts_errors for a single-table view of all
+      // posting-flow issues.
       await _logError('_loadGalleryThumbnail', e, stackTrace: stStr);
     }
   }
@@ -349,7 +364,6 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   // ===========================================================================
 
   Future<void> _onShutterTap() async {
-    
     if (_isRecordingVideo) {
       await _stopVideoRecording();
     } else {
@@ -358,32 +372,27 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   }
 
   Future<void> _capturePhoto() async {
-    
     if (_controller == null || !_isInitialized || _isCapturing) {
-      
       return;
     }
     setState(() => _isCapturing = true);
 
     try {
       final XFile photo = await _controller!.takePicture();
-      
+
       Uint8List bytes = await photo.readAsBytes();
-      
+
       if (_isFrontCamera) {
         final decoded = img.decodeJpg(bytes);
         if (decoded != null) {
           final flipped = img.flipHorizontal(decoded);
-          bytes =
-              Uint8List.fromList(img.encodeJpg(flipped, quality: 92));
-          
+          bytes = Uint8List.fromList(img.encodeJpg(flipped, quality: 92));
         } else {
           // FIX: previously this wasn't logged as an error. The photo still
           // gets posted (unflipped/mirrored), so this doesn't block
           // posting outright, but a failed decode can indicate a
           // corrupted capture, so it's now also recorded in posts_errors
           // for visibility alongside other posting-flow issues.
-          
           await _logError(
               '_capturePhoto_decodeFailedSkippingFlip',
               'decodeJpg returned null',
@@ -405,25 +414,33 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
           MaterialPageRoute(
             builder: (_) => MediaEditScreen(
               imageBytes: bytes,
-              // Pass the profile callback so MediaEditScreen returns bytes
-              // instead of pushing AddPostScreen.
-              onResult: widget.onImageResult,
+              // Pass the (wrapped) profile callback so MediaEditScreen
+              // returns bytes instead of pushing AddPostScreen. Stays null
+              // in the post flow.
+              onResult: _imageResultCb,
               onPostUploaded: widget.onPostUploaded,
             ),
           ),
         );
-        
-        // Only reached if the user backed out without completing a post
-        // (on success, postMedia() pops this route away entirely via
+
+        // PROFILE FLOW FIX: the editor delivered its result and popped
+        // itself. Pop the camera too so the user lands back on Edit Profile
+        // with the new photo, instead of on a camera screen that looks like
+        // nothing was captured.
+        if (_isProfileFlow && _profileResultDelivered) {
+          if (mounted) Navigator.pop(context);
+          return;
+        }
+
+        // Only reached if the user backed out without completing. On a post
+        // success, postMedia() pops this route away entirely via
         // popUntil('cameraFromProfile') + pop(), so this screen — and this
-        // resume call — never comes back into play).
+        // resume call — never comes back into play.
         await _resumePreviewSafely();
-      } else {
-        
       }
     } catch (e, st) {
       final stStr = st.toString();
-      
+
       await _logError('_capturePhoto', e, stackTrace: stStr);
       if (mounted) _showError('Could not capture photo. Please try again.');
     } finally {
@@ -432,9 +449,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   }
 
   Future<void> _startVideoRecording() async {
-    
     if (_controller == null || !_isInitialized || _isRecordingVideo) {
-      
       return;
     }
     try {
@@ -443,26 +458,24 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
         _isRecordingVideo = true;
         _recordingSeconds = 0;
       });
-      
+
       _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() => _recordingSeconds++);
       });
     } catch (e, st) {
       final stStr = st.toString();
-      
+
       await _logError('_startVideoRecording', e, stackTrace: stStr);
     }
   }
 
   Future<void> _stopVideoRecording() async {
-    
     if (_controller == null || !_isRecordingVideo) {
-      
       return;
     }
     try {
       final XFile video = await _controller!.stopVideoRecording();
-      
+
       _recordingTimer?.cancel();
       _recordingTimer = null;
       setState(() {
@@ -482,18 +495,23 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
           MaterialPageRoute(
             builder: (_) => VideoEditScreen(
               videoFile: File(video.path),
-              // Pass the profile callback so VideoEditScreen uses the 5-second
-              // trim cap and returns the result instead of pushing AddPostScreen.
-              onResult: widget.onVideoResult,
+              // Pass the (wrapped) profile callback so VideoEditScreen uses
+              // the 5-second trim cap and returns the result instead of
+              // pushing AddPostScreen. Stays null in the post flow.
+              onResult: _videoResultCb,
               onPostUploaded: widget.onPostUploaded,
             ),
           ),
         );
-        
+
+        // PROFILE FLOW FIX: close the camera too, back to Edit Profile.
+        if (_isProfileFlow && _profileResultDelivered) {
+          if (mounted) Navigator.pop(context);
+          return;
+        }
+
         // Only reached if the user backed out without completing a post.
         await _resumePreviewSafely();
-      } else {
-        
       }
     } catch (e, st) {
       _recordingTimer?.cancel();
@@ -503,7 +521,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
         _recordingSeconds = 0;
       });
       final stStr = st.toString();
-      
+
       await _logError('_stopVideoRecording', e,
           stackTrace: stStr,
           additionalData: {'elapsedSeconds': _recordingSeconds});
@@ -515,9 +533,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
   // ===========================================================================
 
   void _openGallery() async {
-    
     if (!mounted) {
-      
       return;
     }
 
@@ -569,13 +585,21 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
       MaterialPageRoute(
         builder: (_) => GalleryPickerScreen(
           onPostUploaded: widget.onPostUploaded,
-          // Forward profile-flow callbacks so gallery picks also respect the
-          // 5-second trim cap and return results instead of pushing AddPostScreen.
-          onImageResult: widget.onImageResult,
-          onVideoResult: widget.onVideoResult,
+          // Forward the (wrapped) profile-flow callbacks so gallery picks
+          // also respect the 5-second trim cap and return results instead
+          // of pushing AddPostScreen. Both stay null in the post flow.
+          onImageResult: _imageResultCb,
+          onVideoResult: _videoResultCb,
         ),
       ),
     );
+
+    // PROFILE FLOW FIX: the gallery popped itself after the editor delivered
+    // a result. Pop the camera too, back to Edit Profile.
+    if (_isProfileFlow && _profileResultDelivered) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
 
     await _resumePreviewSafely();
   }
@@ -638,8 +662,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
         !_isInitialized &&
         !_cameraDenied &&
         !_microphoneDenied) {
-      return const Center(
-          child: CircularProgressIndicator(color: Colors.white));
+      return const Center(child: CircularProgressIndicator(color: Colors.white));
     }
 
     // FIX: previously a denied permission left _isInitialized false forever
@@ -650,8 +673,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
     }
 
     if (!_isInitialized || _controller == null) {
-      return const Center(
-          child: CircularProgressIndicator(color: Colors.white));
+      return const Center(child: CircularProgressIndicator(color: Colors.white));
     }
 
     final previewSize = _controller!.value.previewSize;
@@ -715,7 +737,6 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
                 icon: Icons.camera_alt_rounded,
                 label: 'Access camera',
                 onTap: () async {
-                  
                   await openAppSettings();
                 },
               ),
@@ -726,7 +747,6 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
                 icon: Icons.mic_rounded,
                 label: 'Access microphone',
                 onTap: () async {
-                  
                   await openAppSettings();
                 },
               ),
@@ -735,7 +755,6 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
                 icon: Icons.photo_library_rounded,
                 label: 'Access gallery',
                 onTap: () async {
-                  
                   await openAppSettings();
                 },
               ),
@@ -922,8 +941,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen>
                         height: _isRecordingVideo ? 64 : 76,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color:
-                              _isRecordingVideo ? Colors.red : Colors.white,
+                          color: _isRecordingVideo ? Colors.red : Colors.white,
                           border: Border.all(
                             color: Colors.white.withOpacity(0.8),
                             width: _isRecordingVideo ? 4 : 5,
