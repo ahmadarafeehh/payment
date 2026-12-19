@@ -38,14 +38,23 @@ post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     target.build_configurations.each do |config|
-      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
+      # Raise any pod below 15.0 to 15.0, but never lower one that needs more.
+      current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f
+      if current < 15.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
     end
+  end
+
+  # The Pods project itself also carries a project-level target.
+  installer.pods_project.build_configurations.each do |config|
+    config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
   end
 
   # Fix missing MinimumOSVersion in App.framework
   installer.aggregate_targets.each do |aggregate_target|
     aggregate_target.xcconfigs.each do |config_name, config_file|
-      config_file.attributes['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
+      config_file.attributes['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
     end
   end
 end
