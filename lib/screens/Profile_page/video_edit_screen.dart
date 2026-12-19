@@ -549,12 +549,19 @@ class _VideoEditScreenState extends State<VideoEditScreen> {
       );
 
       if (widget.onResult != null) {
-        // Profile flow — hand result back to caller.
+        // Profile flow — hand the result back to the caller, then close ONLY
+        // this screen (same as MediaEditScreen). The camera / gallery screens
+        // underneath pop themselves once they see a result was delivered.
+        //
+        // FIX: this used to be
+        //   Navigator.popUntil(context, (route) => route.isFirst)
+        // which closed every screen down to the app's root, including Edit
+        // Profile.
         widget.onResult!(result);
-        if (mounted) Navigator.popUntil(context, (route) => route.isFirst);
+        if (mounted) Navigator.pop(context);
       } else {
         // Post flow — forward to AddPostScreen which will upload the file
-        // AND the serialised edit metadata together.
+        // AND the serialised edit metadata together. (Unchanged.)
         Navigator.push(
           context,
           MaterialPageRoute(
