@@ -1,6 +1,6 @@
 ENV['SWIFT_PACKAGE_MANAGER_ENABLED'] = 'false'
 
-platform :ios, '13.0'
+platform :ios, '15.0'
 
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
