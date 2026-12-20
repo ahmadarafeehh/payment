@@ -36,6 +36,36 @@ final _appInitState = ValueNotifier<_InitState>(_InitState.loading);
 // Hold any AdMob init error until Supabase is available, then log it.
 String? _admobInitError;
 
+// Name of the startup step that got stuck or failed. Shown on the error
+// screen so a silent hang can be identified.
+String? _failedStep;
+
+// ─── STARTUP HELPERS ────────────────────────────────────────────────────────
+
+/// Runs a startup step but gives up after 15 seconds instead of waiting
+/// forever. On timeout it records which step was stuck and rethrows so the
+/// error screen is shown.
+Future<void> _step(String name, Future<void> Function() fn) async {
+  try {
+    await fn().timeout(const Duration(seconds: 15));
+  } on TimeoutException {
+    _failedStep = '$name did not finish in 15 seconds';
+    rethrow;
+  }
+}
+
+/// Records a non-fatal startup problem in the feed_errors table.
+Future<void> _logStartupIssue(String operation, [String? message]) async {
+  try {
+    await Supabase.instance.client.from('feed_errors').insert({
+      'operation_type': operation,
+      'error_message': message,
+    });
+  } catch (_) {
+    // Logging must never crash the app.
+  }
+}
+
 // ─── AD ERROR LOGGER ────────────────────────────────────────────────────────
 Future<void> _logAdError({
   required String errorType,
@@ -104,8 +134,8 @@ void main() async {
 
   try {
     await Future.wait([
-      _initializeFirebase(),
-      _initializeSupabase(),
+      _step('Firebase setup', _initializeFirebase),
+      _step('Supabase setup', _initializeSupabase),
     ]);
 
     // Now we can log the saved AdMob init error (if any).
@@ -119,10 +149,21 @@ void main() async {
     }
 
     NotificationService.registerWarmStartListener();
-    await NotificationService.handleColdStart();
+
+    // Not essential for the app to work, so it must never block startup.
+    try {
+      await NotificationService.handleColdStart()
+          .timeout(const Duration(seconds: 6));
+    } on TimeoutException {
+      _logStartupIssue(
+        'startup_cold_start_timeout',
+        'NotificationService.handleColdStart did not finish in 6 seconds',
+      );
+    }
 
     _appInitState.value = _InitState.ready;
-  } catch (_) {
+  } catch (e) {
+    _failedStep ??= 'Startup error: $e';
     _appInitState.value = _InitState.error;
   }
 
@@ -373,19 +414,30 @@ class ErrorApp extends StatelessWidget {
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.error_outline, color: Colors.red, size: 64),
-              SizedBox(height: 20),
-              Text('App initialization failed',
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red, size: 64),
+              const SizedBox(height: 20),
+              const Text('App initialization failed',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              SizedBox(height: 10),
-              Padding(
+              const SizedBox(height: 10),
+              const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 32.0),
                 child: Text(
                   'Please check your internet connection and try again.',
                   textAlign: TextAlign.center,
                 ),
               ),
+              if (_failedStep != null) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32.0),
+                  child: Text(
+                    'Details: $_failedStep',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
