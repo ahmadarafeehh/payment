@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -148,7 +149,10 @@ class IAPService {
 
   Future<bool> buyProduct(StoreProduct product) async {
     try {
-      final customerInfo = await Purchases.purchaseStoreProduct(product);
+      // In newer purchases_flutter this returns a PurchaseResult,
+      // and the CustomerInfo is inside it.
+      final purchaseResult = await Purchases.purchaseStoreProduct(product);
+      final customerInfo = purchaseResult.customerInfo;
 
       final purchased = _isEntitled(customerInfo);
 
@@ -157,8 +161,9 @@ class IAPService {
       }
 
       return purchased;
-    } on PurchasesErrorCode catch (e, st) {
-      if (e == PurchasesErrorCode.purchaseCancelledError) {
+    } on PlatformException catch (e, st) {
+      final code = PurchasesErrorHelper.getErrorCode(e);
+      if (code == PurchasesErrorCode.purchaseCancelledError) {
         return false; // Not an error – do not log.
       }
       await _logError(
