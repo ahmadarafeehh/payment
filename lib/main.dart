@@ -54,6 +54,27 @@ Future<void> _step(String name, Future<void> Function() fn) async {
   }
 }
 
+/// Runs the notification cold-start check after the app is already showing.
+/// If the app was opened by tapping a notification, it navigates to that post
+/// as soon as the check finishes. A slow or stuck check only gets logged.
+Future<void> _runColdStartInBackground() async {
+  try {
+    await NotificationService.handleColdStart()
+        .timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    _logStartupIssue(
+      'startup_cold_start_timeout',
+      'NotificationService.handleColdStart did not finish in 10 seconds',
+    );
+  } catch (_) {
+    // Never let this crash the app.
+  }
+
+  try {
+    NotificationNavigationHandler.executePendingNavigation();
+  } catch (_) {}
+}
+
 /// Records a non-fatal startup problem in the feed_errors table.
 Future<void> _logStartupIssue(String operation, [String? message]) async {
   try {
@@ -150,18 +171,10 @@ void main() async {
 
     NotificationService.registerWarmStartListener();
 
-    // Not essential for the app to work, so it must never block startup.
-    try {
-      await NotificationService.handleColdStart()
-          .timeout(const Duration(seconds: 6));
-    } on TimeoutException {
-      _logStartupIssue(
-        'startup_cold_start_timeout',
-        'NotificationService.handleColdStart did not finish in 6 seconds',
-      );
-    }
-
+    // Show the app right away. The notification cold-start check runs in the
+    // background so it can never delay the first screen.
     _appInitState.value = _InitState.ready;
+    _runColdStartInBackground();
   } catch (e) {
     _failedStep ??= 'Startup error: $e';
     _appInitState.value = _InitState.error;
