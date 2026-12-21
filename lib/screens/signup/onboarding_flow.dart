@@ -340,8 +340,10 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     });
   }
 
-  // NEW: back from profile_setup → age_verification so the user can change
-  // their date of birth.
+  // NOTE: no longer wired to the UI (back arrow removed from profile setup
+  // after back-tappers almost never completed signup). Kept so the arrow can
+  // be re-added later in a safer form.
+  // ignore: unused_element
   void _handleBackToAge() {
     _advanceStep('age_screen');
     DebugLogger.logEvent(
@@ -361,7 +363,6 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   Widget _buildProfileSetup(DateTime dateOfBirth) {
     return ProfileSetupScreen(
       dateOfBirth: dateOfBirth,
-      onBack: _handleBackToAge,
       onComplete: () {
         _advanceStep('completed');
         DebugLogger.logEvent(
