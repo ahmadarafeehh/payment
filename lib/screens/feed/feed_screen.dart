@@ -804,57 +804,81 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
   // ===========================================================================
   // SURVEY CHECK (unchanged)
   // ===========================================================================
+  Future<void> _logSurvey(String userId, String action) async {
+    try {
+      await _supabase
+          .from('user_referral_survey')
+          .insert({'uid': userId, 'source': action});
+    } catch (e) {
+      debugPrint('Survey log failed: $e');
+    }
+  }
+
   Future<void> _checkAndShowSurvey() async {
     if (_surveyShown) return;
     final userId = currentUserId;
     if (userId == null || userId.isEmpty) return;
 
     try {
-      final resp = await _supabase
-          .from('user_referral_survey')
-          .select('id')
-          .eq('uid', userId)
-          .maybeSingle();
-      if (resp != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'survey_shown_$userId';
+      if (prefs.getBool(key) == true) {
         _surveyShown = true;
         return;
       }
-    } catch (_) {
-      return;
-    }
 
-    try {
+      final resp = await _supabase
+          .from('user_referral_survey')
+          .select('uid')
+          .eq('uid', userId)
+          .limit(1);
+      if (resp.isNotEmpty) {
+        _surveyShown = true;
+        return;
+      }
+
       final views = await _supabase
           .from('user_post_views')
           .select('post_id')
-          .eq('user_id', userId);
-      final distinctCount = views.map((r) => r['post_id']).toSet().length;
+          .eq('user_id', userId)
+          .limit(3);
 
-      if (distinctCount == 3 && mounted) {
-        _surveyShown = true;
-        VideoManager.pauseAllVideos();
-        setState(() => _currentPlayingPostId = null);
+      if (views.length < 3 || !mounted || _surveyShown) return;
 
-        await showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: ReferralSurvey(
-              uid: userId,
-              onComplete: () {
-                Navigator.of(context).pop();
-              },
-            ),
+      _surveyShown = true;
+      await prefs.setBool(key, true);
+      if (!mounted) return;
+
+      VideoManager.pauseAllVideos();
+      setState(() => _currentPlayingPostId = null);
+
+      var answered = false;
+      unawaited(_logSurvey(userId, 'shown'));
+
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(20)),
           ),
-        );
-      }
-    } catch (_) {}
+          child: ReferralSurvey(
+            uid: userId,
+            onComplete: () {
+              answered = true;
+              Navigator.of(context).pop();
+            },
+          ),
+        ),
+      );
+
+      if (!answered) await _logSurvey(userId, 'dismissed');
+    } catch (e) {
+      debugPrint('Survey check failed: $e');
+    }
   }
 
   // ===========================================================================
