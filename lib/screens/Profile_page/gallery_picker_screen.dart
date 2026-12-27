@@ -7,6 +7,9 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:Ratedly/screens/Profile_page/media_edit_screen.dart';
 import 'package:Ratedly/screens/Profile_page/add_post_screen.dart';
 import 'package:Ratedly/screens/Profile_page/video_edit_screen.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:Ratedly/providers/user_provider.dart';
+import 'package:provider/provider.dart';
 
 class GalleryPickerScreen extends StatefulWidget {
   final VoidCallback? onPostUploaded;
@@ -38,6 +41,7 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
   bool _hasMore = true;
   int _page = 0;
   static const int _pageSize = 60;
+  static const Duration _loadTimeout = Duration(seconds: 30);
 
   // Preview of selected asset
   AssetEntity? _previewAsset;
@@ -83,20 +87,40 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     }
   }
 
+  Future<void> _logError(String step, Object error) async {
+    try {
+      final user = mounted
+          ? Provider.of<UserProvider>(context, listen: false).user
+          : null;
+      await Supabase.instance.client.from('posts_errors').insert({
+        'user_id': user?.uid,
+        'operation_type': 'gallery_picker/$step',
+        'error_message': error.toString(),
+      });
+    } catch (_) {}
+  }
+
   Future<void> _requestAndLoad() async {
-    final permission = await PhotoManager.requestPermissionExtend();
-    if (!permission.isAuth) {
+    try {
+      // Longer limit here: the user may be reading the permission popup.
+      final permission = await PhotoManager.requestPermissionExtend()
+          .timeout(const Duration(seconds: 60));
+      if (!permission.isAuth) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
+      await _loadAlbums();
+    } catch (e) {
       if (mounted) setState(() => _isLoading = false);
-      return;
+      await _logError('albums', e);
     }
-    await _loadAlbums();
   }
 
   Future<void> _loadAlbums() async {
     final albums = await PhotoManager.getAssetPathList(
       type: RequestType.common,
       onlyAll: false,
-    );
+    ).timeout(_loadTimeout);
 
     albums.sort((a, b) {
       final aName = a.name.toLowerCase();
@@ -132,10 +156,16 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
     _previewVideoController?.dispose();
     _previewVideoController = null;
 
-    final assets = await _selectedAlbum!.getAssetListPaged(
-      page: 0,
-      size: _pageSize,
-    );
+    final List<AssetEntity> assets;
+    try {
+      assets = await _selectedAlbum!
+          .getAssetListPaged(page: 0, size: _pageSize)
+          .timeout(_loadTimeout);
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+      await _logError('photo_list', e);
+      return;
+    }
 
     if (mounted) {
       setState(() {
@@ -175,39 +205,47 @@ class _GalleryPickerScreenState extends State<GalleryPickerScreen> {
       _previewBytes = null;
     });
 
-    if (asset.type == AssetType.video) {
-      await _previewVideoController?.dispose();
-      if (mounted) {
-        setState(() {
-          _previewVideoController = null;
-          _isPreviewVideoInitialized = false;
-          _isPreviewVideoPlaying = false;
-          _isLoadingPreview = false;
-        });
-      }
-      final file = await asset.originFile;
-      if (file != null && mounted) {
-        final controller = VideoPlayerController.file(
-          file,
-          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-        );
-        await controller.initialize();
-        await controller.setLooping(true);
+    var step = 'preview_photo';
+    try {
+      if (asset.type == AssetType.video) {
+        step = 'preview_video_file';
+        await _previewVideoController?.dispose();
         if (mounted) {
           setState(() {
-            _previewVideoController = controller;
-            _isPreviewVideoInitialized = true;
+            _previewVideoController = null;
+            _isPreviewVideoInitialized = false;
+            _isPreviewVideoPlaying = false;
+            _isLoadingPreview = false;
+          });
+        }
+        final file = await asset.originFile.timeout(_loadTimeout);
+        if (file != null && mounted) {
+          step = 'preview_video_player';
+          final controller = VideoPlayerController.file(
+            file,
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+          );
+          await controller.initialize().timeout(_loadTimeout);
+          await controller.setLooping(true);
+          if (mounted) {
+            setState(() {
+              _previewVideoController = controller;
+              _isPreviewVideoInitialized = true;
+            });
+          }
+        }
+      } else {
+        final bytes = await asset.originBytes.timeout(_loadTimeout);
+        if (mounted) {
+          setState(() {
+            _previewBytes = bytes;
+            _isLoadingPreview = false;
           });
         }
       }
-    } else {
-      final bytes = await asset.originBytes;
-      if (mounted) {
-        setState(() {
-          _previewBytes = bytes;
-          _isLoadingPreview = false;
-        });
-      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoadingPreview = false);
+      await _logError(step, e);
     }
   }
 
