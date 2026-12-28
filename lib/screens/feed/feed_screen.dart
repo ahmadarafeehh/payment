@@ -814,7 +814,21 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
     }
   }
 
+  // TEMPORARY: remove once the survey problem is found.
+  Future<void> _traceSurvey(String step) async {
+    try {
+      await _supabase.from('login_logs').insert({
+        'event_type': 'SURVEY_DEBUG',
+        'supabase_uid': currentUserId,
+        'error_details': step,
+      });
+    } catch (e) {
+      debugPrint('Survey trace failed: $e');
+    }
+  }
+
   Future<void> _checkAndShowSurvey() async {
+    unawaited(_traceSurvey('1 called, surveyShown=$_surveyShown'));
     if (_surveyShown) return;
     final userId = currentUserId;
     if (userId == null || userId.isEmpty) return;
@@ -823,6 +837,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final key = 'survey_shown_$userId';
       if (prefs.getBool(key) == true) {
+        unawaited(_traceSurvey('stop: already-shown flag on phone'));
         _surveyShown = true;
         return;
       }
@@ -833,6 +848,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
           .eq('uid', userId)
           .limit(1);
       if (resp.isNotEmpty) {
+        unawaited(_traceSurvey('stop: answer row exists'));
         _surveyShown = true;
         return;
       }
@@ -843,6 +859,8 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
           .eq('user_id', userId)
           .limit(3);
 
+      unawaited(_traceSurvey(
+          '2 views=${views.length} mounted=$mounted surveyShown=$_surveyShown'));
       if (views.length < 3 || !mounted || _surveyShown) return;
 
       _surveyShown = true;
@@ -854,6 +872,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
 
       var answered = false;
       unawaited(_logSurvey(userId, 'shown'));
+      unawaited(_traceSurvey('3 opening sheet'));
 
       await showModalBottomSheet(
         context: context,
@@ -878,6 +897,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
       if (!answered) await _logSurvey(userId, 'dismissed');
     } catch (e) {
       debugPrint('Survey check failed: $e');
+      unawaited(_traceSurvey('error: $e'));
     }
   }
 
