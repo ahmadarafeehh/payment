@@ -795,7 +795,7 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
         unawaited(_checkAndShowSurvey());
       }
     } catch (e) {
-      // Ignore error
+      unawaited(_traceSurvey('view save failed: $e'));
     } finally {
       _viewRecordingScheduled = false;
     }
@@ -1230,6 +1230,9 @@ class _FeedScreenState extends State<FeedScreen> with WidgetsBindingObserver {
   }
 
   void _onPageChanged(int page, bool isForYou) {
+    // Survey check runs on every swipe, not only after a view is saved here.
+    unawaited(_checkAndShowSurvey());
+
     if (isForYou) {
       _currentForYouPage = page;
       _updatePostVisibility(page, _forYouPosts, true);
