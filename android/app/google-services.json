@@ -1,0 +1,70 @@
+{
+  "project_info": {
+    "project_number": "411393947451",
+    "project_id": "rateapp-3b78e",
+    "storage_bucket": "rateapp-3b78e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:411393947451:android:7192351868ba084dda691e",
+        "android_client_info": {
+          "package_name": "com.ratedly.ratedly"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "411393947451-9p6ir0ul1sk81idch8qng347ucgmp8q9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ratedly.ratedly",
+            "certificate_hash": "0cb5e47a4269cf82356a273233385711221f1cba"
+          }
+        },
+        {
+          "client_id": "411393947451-ajofeb0qaahhbui6ebaetr1pokbfs51a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ratedly.ratedly",
+            "certificate_hash": "d1262bdaa00299a262147d679d81831eedfd561a"
+          }
+        },
+        {
+          "client_id": "411393947451-us8r0mpa3272irsm6arbm2q07miaq99c.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ratedly.ratedly",
+            "certificate_hash": "5211b2b247030224a1ef1f19561e3f7109de0b8e"
+          }
+        },
+        {
+          "client_id": "411393947451-3h179hgbbhh3oqv8nm8ndbhc43j00rhc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAT0DToNOTTKwWN7WkaRORlbv4xTHKE59o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "411393947451-3h179hgbbhh3oqv8nm8ndbhc43j00rhc.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "411393947451-bskgpv5ktqcsqqkdi2kj5p3eb1t9sdpd.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.flutterAhmadProjects"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
