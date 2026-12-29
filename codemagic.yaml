@@ -81,7 +81,7 @@ workflows:
     instance_type: mac_mini_m2
 
     environment:
-      flutter: stable
+      flutter: 3.35.7
       java: 17
 
     scripts:
@@ -95,8 +95,7 @@ workflows:
 
       - name: Build Android APK
         script: |
-          flutter build apk --release --build-number=$BUILD_NUMBER \
-            --android-skip-build-dependency-validation
+          flutter build apk --debug
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
