@@ -81,6 +81,8 @@ workflows:
     instance_type: mac_mini_m2
 
     environment:
+      android_signing:
+        - ratedly_keystore
       flutter: 3.35.7
       java: 17
 
@@ -108,9 +110,20 @@ workflows:
             echo "Patched $DIR ($NS)"
           done
 
+      - name: Set up signing and show SHA-1
+        script: |
+          cat > android/key.properties <<KEYS
+          storeFile=$CM_KEYSTORE_PATH
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          keyPassword=$CM_KEY_PASSWORD
+          KEYS
+          keytool -list -v -keystore "$CM_KEYSTORE_PATH" -alias "$CM_KEY_ALIAS" \
+            -storepass "$CM_KEYSTORE_PASSWORD" | grep "SHA1:"
+
       - name: Build Android APK
         script: |
-          flutter build apk --debug
+          flutter build apk --release --build-number=$BUILD_NUMBER
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
