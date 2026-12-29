@@ -93,6 +93,21 @@ workflows:
         script: |
           flutter pub get
 
+      # Old plugins have no "namespace". This edits only the build machine's copy.
+      - name: Add missing Android namespaces
+        script: |
+          for DIR in "$HOME"/.pub-cache/hosted/pub.dev/*/android; do
+            GRADLE="$DIR/build.gradle"
+            MANIFEST="$DIR/src/main/AndroidManifest.xml"
+            [ -f "$GRADLE" ] && [ -f "$MANIFEST" ] || continue
+            grep -q "namespace" "$GRADLE" && continue
+            NS=$(perl -ne 'print $1 if /package="([^"]+)"/' "$MANIFEST")
+            [ -n "$NS" ] || continue
+            NS="$NS" perl -0pi -e 's/^([ \t]*android\s*\{)/$1\n    namespace "$ENV{NS}"/m' "$GRADLE"
+            perl -pi -e 's/\s*package="[^"]+"//' "$MANIFEST"
+            echo "Patched $DIR ($NS)"
+          done
+
       - name: Build Android APK
         script: |
           flutter build apk --debug
