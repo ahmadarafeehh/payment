@@ -74,3 +74,32 @@ workflows:
         notify:
           success: true
           failure: true
+
+  android-test-apk:
+    name: Android Test APK
+    max_build_duration: 59
+    instance_type: mac_mini_m2
+
+    environment:
+      flutter: stable
+      java: 17
+
+    scripts:
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+
+      - name: Build Android APK
+        script: |
+          flutter build apk --release --build-number=$BUILD_NUMBER
+
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+
+    publishing:
+      email:
+        recipients:
+          - ahmadarafeh9@gmail.com
+        notify:
+          success: true
+          failure: true
